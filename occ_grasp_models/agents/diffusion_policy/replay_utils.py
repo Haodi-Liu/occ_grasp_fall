@@ -268,7 +268,7 @@ class IndexSequenceLoader:
                 episode_length=episode_length,
                 robot_name=self.robot_name,
             )
-            frame["low_dim_state"] = _get_action_with_ignore_from_obs(obs)
+            frame["low_dim_state"] = _get_action_from_obs(obs)
             frame = _strip_ignore_collisions(frame)
             frame = _filter_obs_keys(frame, cameras)
 
@@ -290,15 +290,15 @@ class IndexSequenceLoader:
     ) -> Tuple[np.ndarray, np.ndarray]:
         horizon = int(self.horizon if horizon is None else horizon)
         demo = self._load_low_dim_demo_cached(info.path)
-        max_idx = int(info.length) - 1
+        n_transitions = int(info.length) - 1
 
         actions = []
         is_pad = []
         for k in range(horizon):
-            target_idx = int(timestep) + k
-            pad = (target_idx < 0) or (target_idx >= int(info.length))
-            idx = min(max(target_idx, 0), max_idx)
-            actions.append(_get_action_with_ignore_from_obs(demo[idx]))
+            source_idx = int(timestep) + k
+            pad = (source_idx < 0) or (source_idx >= n_transitions)
+            idx = min(max(source_idx, 0), n_transitions - 1) + 1
+            actions.append(_get_action_from_obs(demo[idx]))
             is_pad.append(1 if pad else 0)
 
         return (
@@ -471,41 +471,6 @@ def _get_action_from_obs(obs) -> np.ndarray:
         axis=0,
     )
     return np.concatenate([right, left], axis=0).astype(np.float32, copy=False)
-
-
-def _get_action_with_ignore_from_obs(obs) -> np.ndarray:
-    action16 = _get_action_from_obs(obs)
-    right_ignore, left_ignore = _get_ignore_collisions_from_obs(obs)
-    return _append_ignore_collisions(
-        action16, right_ignore=right_ignore, left_ignore=left_ignore
-    )
-
-
-def _get_ignore_collisions_from_obs(obs) -> Tuple[float, float]:
-    right_obs = getattr(obs, "right", None)
-    left_obs = getattr(obs, "left", None)
-    if right_obs is not None and left_obs is not None:
-        right_ignore = getattr(right_obs, "ignore_collisions", None)
-        left_ignore = getattr(left_obs, "ignore_collisions", None)
-        if right_ignore is not None and left_ignore is not None:
-            return float(right_ignore), float(left_ignore)
-
-    ignore = getattr(obs, "ignore_collisions", None)
-    if ignore is not None:
-        value = float(ignore)
-        return value, value
-    return 1.0, 1.0
-
-
-def _append_ignore_collisions(
-    action16: np.ndarray, right_ignore: float = 1.0, left_ignore: float = 1.0
-) -> np.ndarray:
-    action16 = np.asarray(action16, dtype=np.float32).reshape(-1)
-    if action16.shape[0] != 16:
-        raise ValueError(f"Expected 16D action, got shape={action16.shape}")
-    return np.concatenate(
-        [action16[:8], [float(right_ignore)], action16[8:], [float(left_ignore)]], axis=0
-    ).astype(np.float32, copy=False)
 
 
 def _strip_ignore_collisions(frame: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:

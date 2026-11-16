@@ -44,6 +44,7 @@ def eval_seed(
 
     cwd = os.getcwd()
     weightsdir = os.path.join(logdir, "weights")
+    result_dir = eval_cfg.framework.eval_output_dir or logdir
 
     time_steps = OmegaConf.select(
         train_cfg,
@@ -64,7 +65,7 @@ def eval_seed(
         episode_length=eval_cfg.rlbench.episode_length,
         stat_accumulator=stat_accum,
         weightsdir=weightsdir,
-        logdir=logdir,
+        logdir=result_dir,
         env_device=env_device,
         rollout_generator=rg,
         num_eval_runs=len(tasks),
@@ -226,8 +227,9 @@ def main(eval_cfg: DictConfig) -> None:
     # sanity checks
     assert(train_cfg.method.name == eval_cfg.method.name)
     assert(train_cfg.method.agent_type == eval_cfg.method.agent_type)
-    for task in eval_cfg.rlbench.tasks:
-        assert(task in train_cfg.rlbench.tasks)
+    if eval_cfg.method.name not in ("DIFFUSION_POLICY", "ACT_BC_VISION"):
+        for task in eval_cfg.rlbench.tasks:
+            assert(task in train_cfg.rlbench.tasks)
 
     env_device = utils.get_device(eval_cfg.framework.gpu)
     logging.info("Using env device %s." % str(env_device))

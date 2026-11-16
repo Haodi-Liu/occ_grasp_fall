@@ -7,7 +7,7 @@ rlbench:
     task_name: "multi"
     tasks: [bimanual_pick_plate, bimanual_pick_fork, bimanual_edge_phone, bimanual_pivot_phone]
     demos: 150
-    demo_path: /mnt/rlbench_data
+    demo_path: /raid/hdliu_raid/datasets/rlbench_base
     episode_length: 400  # Must match eval.yaml for consistent time_in_state feature
     cameras: ["overhead"]
     camera_resolution: [256, 256] # 128*128
@@ -20,7 +20,7 @@ replay:
     prioritisation: False
     task_uniform: True # uniform sampling of tasks for multi-task buffers
     use_disk: True
-    path: '/home/hdliu/arm/replay' # only used when use_disk is True.
+    path: '/raid/hdliu_raid/arm_test/bimanual_four_task/replay_act_global' # only used when use_disk is True.
     max_parallel_processes: 32
 
 framework:
@@ -34,19 +34,22 @@ framework:
     training_iterations: 2000001
     gpu: 0
     env_gpu: 0
-    logdir: '/home/hdliu/arm_test/bimanual_four_task'
+    logdir: '/raid/hdliu_raid/arm_test/bimanual_four_task'
     logging_level: 20 # https://docs.python.org/3/library/logging.html#levels
     seeds: 1
     start_seed: 0
-    load_existing_weights: True
+    load_existing_weights: False
     num_weights_to_keep: 20 # older checkpoints will be deleted chronologically
     num_workers: 1
     record_every_n: 500
     checkpoint_name_prefix: "checkpoint"
 
 defaults:
+    - _self_
     - method: ACT_BC_VISION
 
 hydra:
+    job:
+        chdir: True
     run:
         dir: ${framework.logdir}/${rlbench.task_name}/${method.name}

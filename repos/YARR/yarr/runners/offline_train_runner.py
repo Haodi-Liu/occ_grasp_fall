@@ -182,7 +182,9 @@ class OfflineTrainRunner():
 
                 self._writer.end_iteration()
 
-                if i % self._save_freq == 0 and self._weightsdir is not None:
+                if self._weightsdir is not None and (
+                    i % self._save_freq == 0 or i == self._iterations - 1
+                ):
                     self._save_model(i)
 
         if self._rank == 0 and self._writer is not None:

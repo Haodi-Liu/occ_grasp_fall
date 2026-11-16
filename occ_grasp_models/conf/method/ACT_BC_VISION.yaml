@@ -1,4 +1,4 @@
-# @package _group_
+# @package method
 
 name: 'ACT_BC_VISION'
 
@@ -7,6 +7,7 @@ robot_name: 'bimanual'
 agent_type: 'bimanual'
 
 
+# One set of position statistics across all rlbench.tasks, saved in bc_actor.pt.
 train_demo_path: ${rlbench.demo_path}
 
 activation: lrelu

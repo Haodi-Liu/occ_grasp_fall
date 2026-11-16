@@ -1,5 +1,6 @@
 import os
 import pickle
+import random
 import gc
 from typing import List
 import hydra
@@ -34,6 +35,12 @@ def run_seed(
 
     with open_dict(cfg):
         cfg.seed = int(seed)
+
+    if cfg.method.name == "ACT_BC_VISION":
+        random.seed(cfg.seed)
+        np.random.seed(cfg.seed)
+        torch.manual_seed(cfg.seed)
+        torch.cuda.manual_seed_all(cfg.seed)
     
     dist.init_process_group("gloo", rank=rank, world_size=world_size)
 

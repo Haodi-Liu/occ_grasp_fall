@@ -269,7 +269,7 @@ class _IndependentEnvRunner(_EnvRunner):
         # to save or not to save evaluation metrics (set as False for recording videos)
         if self._save_metrics:
             csv_file = 'eval_data.csv' if not self._is_test_set else 'test_data.csv'
-            writer = LogWriter(self._logdir, True, True,
+            writer = LogWriter(self._logdir, False, True,
                                env_csv=csv_file)
 
         # one weight for all tasks (used for validation)

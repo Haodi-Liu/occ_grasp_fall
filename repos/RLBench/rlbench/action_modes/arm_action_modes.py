@@ -415,6 +415,10 @@ class UnimanualEndEffectorPoseViaPlanning(EndEffectorPoseViaPlanning):
 
 class BimanualEndEffectorPoseViaPlanning(EndEffectorPoseViaPlanning):
 
+    def __init__(self, absolute_mode=True, frame='world',
+                 collision_checking=False, stop_on_task_success=True):
+        super().__init__(absolute_mode, frame, collision_checking)
+        self.stop_on_task_success = stop_on_task_success
 
     def action(self, scene: Scene, action: np.ndarray, ignore_collisions):
 
@@ -469,7 +473,7 @@ class BimanualEndEffectorPoseViaPlanning(EndEffectorPoseViaPlanning):
 
             success, terminate = scene.task.success()
             # If the task succeeds while traversing path, then break early
-            if success:
+            if success and self.stop_on_task_success:
                 break
         torch.cuda.synchronize()
         time3 = time.time()

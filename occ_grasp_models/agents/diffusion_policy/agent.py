@@ -385,9 +385,9 @@ def _extract_latest_obs_step(observation: Dict[str, torch.Tensor], expected_keys
             "Expected right/left gripper pose+open or low_dim_state."
         )
 
-    if out["low_dim_state"].shape[-1] != 18:
+    if out["low_dim_state"].shape[-1] != 16:
         raise ValueError(
-            f"DIFFUSION_POLICY expects 18D low_dim_state, got {tuple(out['low_dim_state'].shape)}."
+            f"DIFFUSION_POLICY expects 16D low_dim_state, got {tuple(out['low_dim_state'].shape)}."
         )
 
     out.pop("ignore_collisions", None)
@@ -428,12 +428,8 @@ def _build_action_equivalent_lowdim(out: Dict[str, torch.Tensor]):
     right_open = _extract_scalar_column(out["right_gripper_open"], key_name="right_gripper_open")
     left_open = _extract_scalar_column(out["left_gripper_open"], key_name="left_gripper_open")
 
-    batch_size = int(right_pos.shape[0])
     device = right_pos.device
     dtype = right_pos.dtype
-    right_ignore, left_ignore = _extract_ignore_collision_columns(
-        out=out, batch_size=batch_size, device=device, dtype=dtype
-    )
 
     right_open = right_open.to(device=device, dtype=dtype)
     left_open = left_open.to(device=device, dtype=dtype)
@@ -445,11 +441,9 @@ def _build_action_equivalent_lowdim(out: Dict[str, torch.Tensor]):
             right_pos,
             right_quat,
             right_open,
-            right_ignore,
             left_pos,
             left_quat,
             left_open,
-            left_ignore,
         ],
         dim=-1,
     )
@@ -472,34 +466,6 @@ def _normalize_and_canonicalize_quat(quat: torch.Tensor, key_name: str) -> torch
     quat = quat / torch.clamp(norm, min=1e-8)
     quat = torch.where(quat[:, -1:] < 0, -quat, quat)
     return quat
-
-
-def _extract_ignore_collision_columns(
-    out: Dict[str, torch.Tensor], batch_size: int, device: torch.device, dtype: torch.dtype
-):
-    right_ignore = None
-    left_ignore = None
-    if "right_ignore_collisions" in out:
-        right_ignore = _extract_scalar_column(
-            out["right_ignore_collisions"], key_name="right_ignore_collisions"
-        )
-    if "left_ignore_collisions" in out:
-        left_ignore = _extract_scalar_column(
-            out["left_ignore_collisions"], key_name="left_ignore_collisions"
-        )
-    if right_ignore is not None and left_ignore is not None:
-        return right_ignore.to(device=device, dtype=dtype), left_ignore.to(
-            device=device, dtype=dtype
-        )
-
-    if "ignore_collisions" in out:
-        shared_ignore = _extract_scalar_column(
-            out["ignore_collisions"], key_name="ignore_collisions"
-        ).to(device=device, dtype=dtype)
-        return shared_ignore, shared_ignore
-
-    ones = torch.ones((batch_size, 1), device=device, dtype=dtype)
-    return ones, ones
 
 
 def _extract_scalar_column(x: torch.Tensor, key_name: str) -> torch.Tensor:
@@ -609,20 +575,20 @@ def _autocast_context(device: torch.device, enabled: bool, amp_dtype):
 
 def _sanitize_bimanual_action(action: torch.Tensor) -> torch.Tensor:
     a = action.detach().to(dtype=torch.float32).clone().reshape(-1)
-    if a.numel() != 18:
-        return a
+    if a.numel() != 16:
+        raise ValueError(f"DIFFUSION_POLICY expects a 16D prediction, got {a.numel()} values")
 
     a[3:7] = _normalize_quaternion_1d(a[3:7])
-    a[12:16] = _normalize_quaternion_1d(a[12:16])
+    a[11:15] = _normalize_quaternion_1d(a[11:15])
 
     # Match dataset/observation canonicalization (w >= 0).
     if a[6].item() < 0.0:
         a[3:7] = -a[3:7]
-    if a[15].item() < 0.0:
-        a[12:16] = -a[12:16]
+    if a[14].item() < 0.0:
+        a[11:15] = -a[11:15]
 
-    # RLBench expects binary gripper/ignore-collisions controls.
-    for idx in (7, 8, 16, 17):
+    # RLBench expects binary gripper controls; collision flags are fixed at execution.
+    for idx in (7, 15):
         v = a[idx]
         if not torch.isfinite(v):
             a[idx] = torch.tensor(1.0, device=a.device, dtype=a.dtype)
@@ -630,7 +596,8 @@ def _sanitize_bimanual_action(action: torch.Tensor) -> torch.Tensor:
             a[idx] = torch.tensor(
                 1.0 if float(v.item()) > 0.5 else 0.0, device=a.device, dtype=a.dtype
             )
-    return a
+    one = torch.ones(1, device=a.device, dtype=a.dtype)
+    return torch.cat((a[:8], one, a[8:], one))
 
 
 def _normalize_quaternion_1d(q: torch.Tensor) -> torch.Tensor:

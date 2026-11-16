@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange, reduce
-from diffusers.schedulers.scheduling_ddpm import DDPMScheduler
+from diffusers.schedulers.scheduling_ddim import DDIMScheduler
 
 from agents.diffusion_policy.model.common.normalizer import LinearNormalizer
 from agents.diffusion_policy.policy.base_image_policy import BaseImagePolicy
@@ -15,7 +15,7 @@ from agents.diffusion_policy.common.pytorch_util import dict_apply
 class DiffusionUnetImagePolicy(BaseImagePolicy):
     def __init__(self, 
             shape_meta: dict,
-            noise_scheduler: DDPMScheduler,
+            noise_scheduler: DDIMScheduler,
             obs_encoder: MultiImageObsEncoder,
             horizon, 
             n_action_steps, 

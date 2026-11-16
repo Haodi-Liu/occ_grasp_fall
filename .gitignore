@@ -11,6 +11,7 @@ occ_grasp_models/eval_videos/
 occ_grasp_models/eval_weights/
 /occ_grasp_models/eval_logs_new_objects/
 /occ_grasp_models/eval_videos_new_objects/
+/occ_grasp_models/artifacts/
 
 **/__pycache__/
 *.py[cod]

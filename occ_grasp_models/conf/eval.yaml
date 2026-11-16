@@ -5,7 +5,7 @@ defaults:
 rlbench:
     task_name: "multi"
     tasks: [bimanual_pick_plate,bimanual_pick_fork,bimanual_edge_phone,bimanual_pivot_phone]
-    demo_path: /mnt/rlbench_data
+    demo_path: /mnt/occ_data/test8  # Task-name symlinks to the eight *.test directories.
     episode_length: 400  # Must match training for time_in_state consistency
     cameras: ["overhead","wrist_right","wrist_left"]
     camera_resolution: [256, 256]
@@ -25,23 +25,25 @@ framework:
     csv_logging: True
     gpu: 0
     logdir: '/home/hdliu/arm_test/bimanual_four_task'
-    start_seed: 0
+    # Use eval_new4 for the new tasks so the two task groups have separate CSV columns.
+    eval_output_dir: ${cinematic_recorder.save_path}/eval_original4
+    start_seed: 1
     record_every_n: 20
 
     eval_envs: 1
     eval_from_eps_number: 0
     eval_episodes: 30
-    eval_type: last # or 'best', 'missing', or specific checkpoint number like 5300
+    eval_type: 399999
     eval_save_metrics: True
 
 cinematic_recorder:
     enabled: True
-    max_success_videos: 30  # Maximum number of successful episodes to record
-    max_fail_videos: 30     # Maximum number of failed episodes to record
+    max_success_videos: 30  # Per task, per evaluation run.
+    max_fail_videos: 30     # Per task, per evaluation run.
     camera_resolution: [1280, 720]
     fps: 30
     rotate_speed: 0.005
-    save_path: '/home/hdliu/arm_test/bimanual_four_task/multi/DIFFUSION_POLICY/seed0'
+    save_path: ${framework.logdir}/${rlbench.task_name}/${method.name}/seed${framework.start_seed}
     save_video: True
     save_frame_dir: null
     save_every: 1

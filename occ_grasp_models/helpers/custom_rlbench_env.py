@@ -445,7 +445,8 @@ class CustomRLBenchEnv(RLBenchEnv):
         if oracle_phase_state is not None:
             self._previous_obs_dict['oracle_phase_state'] = oracle_phase_state
         self._record_current_episode = (
-            self.eval and self._episode_index % self._record_every_n == 0
+            self.eval and self._record_every_n > 0
+            and self._episode_index % self._record_every_n == 0
         )
         self._episode_index += 1
         self._recorded_images.clear()
@@ -743,7 +744,8 @@ class CustomRLBenchEnv(RLBenchEnv):
                     logging.error(f"Scene reset failed after {max_attempts} attempts for episode {i}")
                     raise
         self._record_current_episode = (
-            self.eval and self._episode_index % self._record_every_n == 0
+            self.eval and self._record_every_n > 0
+            and self._episode_index % self._record_every_n == 0
         )
         self._episode_index += 1
         self._recorded_images.clear()
@@ -1039,7 +1041,8 @@ class CustomMultiTaskRLBenchEnv(MultiTaskRLBenchEnv):
         _clear_gt_arm_scheme_state(self)
         self._previous_obs_dict = super(CustomMultiTaskRLBenchEnv, self).reset()
         self._record_current_episode = (
-            self.eval and self._episode_index % self._record_every_n == 0
+            self.eval and self._record_every_n > 0
+            and self._episode_index % self._record_every_n == 0
         )
         self._episode_index += 1
         self._recorded_images.clear()
@@ -1237,7 +1240,8 @@ class CustomMultiTaskRLBenchEnv(MultiTaskRLBenchEnv):
 
         self._previous_obs_dict = self.extract_obs(obs)
         self._record_current_episode = (
-            self.eval and self._episode_index % self._record_every_n == 0
+            self.eval and self._record_every_n > 0
+            and self._episode_index % self._record_every_n == 0
         )
         self._episode_index += 1
         self._recorded_images.clear()

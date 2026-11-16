@@ -1,0 +1,110 @@
+# Reference preparation, bounded evaluation and offline KRPE reporting.
+data_root: /mnt/occ_data/test8
+output_root: /home/hdliu/occ_grasp_fall/occ_grasp_models/artifacts/key_interaction/v2_executor_calibrated
+reference_manifest: ${output_root}/references/manifest.json
+occ_root: /home/hdliu/occ_grasp_fall/occ_grasp_models
+tasks:
+  - bimanual_edge_phone
+  - bimanual_pivot_phone
+  - bimanual_pick_fork
+  - bimanual_pick_spoon
+  - bimanual_edge_board
+  - bimanual_pivot_calculator
+task_groups:
+  original: [bimanual_edge_phone, bimanual_pivot_phone, bimanual_pick_fork]
+  held_out: [bimanual_pick_spoon, bimanual_edge_board, bimanual_pivot_calculator]
+episodes: null  # All recorded episodes; --episodes selects original episode IDs.
+protocol:
+  alignment: executor_calibrated
+  persistence_frames: 6
+  entry_radius_m: 0.15
+  exclude_handover_frame: true
+  sampling: effective_nodes
+  weighting: uniform
+scoring:
+  # Fixed GT variation scales (177 usable six-task demonstrations); not success thresholds.
+  # Equal-window/episode/task RMS spread: 0.02958 m and 2.643 deg, rounded for reporting.
+  position_scale_m: 0.03
+  rotation_scale_deg: 3.0
+  position_weight: 0.6666666666666666  # lambda = 2/3; rotation gets 1/3.
+replay:
+  settle_candidates: [0]
+  task_settle_candidates:
+    bimanual_pivot_phone: [0, 20]
+runtime:
+  headless: true
+  device: cuda:0
+  policy_seed: 0
+video:
+  # Resample captured frames to simulation time; never change the scoring clock.
+  resolution: [1280, 720]
+  fps: 30
+  rotate_speed: 0.005
+  initial_rotation_deg: 315
+external:
+  dp3_root: /home/hdliu/claude_repo/3D-Diffusion-Policy
+  dp3_cache_root: /home/hdliu/claude_repo/3D-Diffusion-Policy/artifacts/bimanual_dp3/joint_nextstep_lang_full16
+  dp3_clip_checkpoint: /home/hdliu/.cache/clip/RN50.pt
+policies:
+  act:
+    checkpoint: /home/hdliu/arm_test/bimanual_four_task/multi/ACT_BC_VISION/seed0/weights/1325000
+    train_config: /home/hdliu/arm_test/bimanual_four_task/multi/ACT_BC_VISION/seed0/config.yaml
+  dp:
+    checkpoint: /home/hdliu/arm_test/bimanual_four_task/multi/DIFFUSION_POLICY/seed1/weights/399999
+    train_config: /home/hdliu/arm_test/bimanual_four_task/multi/DIFFUSION_POLICY/seed1/config.yaml
+  peract2:
+    checkpoint: /home/hdliu/arm_test/bimanual_four_task/multi/BIMANUAL_PERACT/seed1/weights/399000/QAttentionAgent_layer0.pt
+    train_config: /home/hdliu/arm_test/bimanual_four_task/multi/BIMANUAL_PERACT/seed1/config.yaml
+  pi05:
+    checkpoint: /home/hdliu/claude_repo/openpi/checkpoints/pi05_rlbench/rlbench_bimanual_all4/40000
+    eval_config: ${occ_root}/conf/eval_openpi.yaml
+    asset_id: local/rlbench_joint16_train_all4_base
+    overrides:
+      method:
+        openpi_host: localhost
+        openpi_port: 8000
+        replan_steps: 10
+        oracle_phase_enabled: false
+  ppi:
+    checkpoint: ${occ_root}/exp_logs/ckpt/bimanual_four_tasks/train_ppi_ddp_four_tasks_ppi_20260413_joint4_seed0/checkpoints/epoch=0340-val_loss=8.4984550.pth.tar
+    train_config: ${occ_root}/exp_logs/ckpt/bimanual_four_tasks/train_ppi_ddp_four_tasks_ppi_20260413_joint4_seed0/config.yaml
+    eval_config: ${occ_root}/conf/eval_ppi.yaml
+    task_prompts:
+      bimanual_edge_phone: smartphone
+      bimanual_pivot_phone: smartphone
+      bimanual_pick_fork: fork
+      bimanual_pick_spoon: spoon
+      bimanual_edge_board: brown
+      bimanual_pivot_calculator: calculator
+    overrides:
+      rlbench:
+        episode_length: 450
+        query_freq: 15
+      framework:
+        jump_step: 1
+      cinematic_recorder:
+        save_path: ${output_root}/results/ppi
+      method:
+        policy:
+          bounding_box: [[-0.5, -0.55, 0.77], [1.1, 0.55, 1.98]]
+          fps_num: 6144
+          prediction_type: keyframe_continuous
+          pointflow_num: 200
+          prompt_type: box
+          sample_type: rps
+          sam_cameras: [front]
+          use_pc_color: false
+          enable_eval_visualization: false
+          sam_checkpoint_path: ${occ_root}/../pretrained_models/sam_vit_b_01ec64.pth
+          gdino_config_path: ${occ_root}/../repos/GroundingDINO/groundingdino/config/GroundingDINO_SwinB_cfg.py
+          gdino_checkpoint_path: ${occ_root}/../pretrained_models/groundingdino_swinb_cogcoor.pth
+          instruction_embeddings_path: ${occ_root}/data/training_processed/instruction_embeddings.pkl
+    task_overrides:
+      bimanual_pick_spoon: &ppi_new_object_crop
+        method:
+          policy:
+            bounding_box: [[-0.5, -0.55, 0.75], [1.1, 0.55, 1.98]]
+      bimanual_edge_board: *ppi_new_object_crop
+      bimanual_pivot_calculator: *ppi_new_object_crop
+  dp3:
+    checkpoint: ${external.dp3_root}/outputs/bimanual_dp3/joint4_nextstep_lang_full16_h104_k52/seed0/checkpoints/step_400000.ckpt

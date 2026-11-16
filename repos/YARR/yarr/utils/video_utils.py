@@ -72,32 +72,30 @@ class TaskRecorder(object):
             self._save_png_frames(path, save_frame_dir)
 
         if save_video:
-            # 创建一个空的列表来存储每一帧图像
-            frames = []
+            # 逐帧编码，避免为整段视频再创建一份图像缓存。
+            with imageio.get_writer(path, mode="I", fps=self._fps) as writer:
+                for image in self._current_snaps:
+                    # 将图像从 RGB 转换为 BGR（OpenCV 使用 BGR）
+                    frame = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
 
-            for image in self._current_snaps:
-                # 将图像从 RGB 转换为 BGR（OpenCV 使用 BGR）
-                frame = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+                    font = cv2.FONT_HERSHEY_DUPLEX
+                    font_scale = (0.45 * image_size[0]) / 640
+                    font_thickness = 2
 
-                font = cv2.FONT_HERSHEY_DUPLEX
-                font_scale = (0.45 * image_size[0]) / 640
-                font_thickness = 2
+                    if lang_goal:
+                        lang_textsize = cv2.getTextSize(lang_goal, font, font_scale, font_thickness)[0]
+                        if lang_textsize[0] > image_size[0] - 40:
+                            font_scale *= (image_size[0] - 40) / lang_textsize[0]
+                            lang_textsize = cv2.getTextSize(lang_goal, font, font_scale, font_thickness)[0]
+                        lang_textX = (image_size[0] - lang_textsize[0]) // 2
 
-                if lang_goal:
-                    lang_textsize = cv2.getTextSize(lang_goal, font, font_scale, font_thickness)[0]
-                    lang_textX = (image_size[0] - lang_textsize[0]) // 2
+                        # 在图像上添加文本
+                        frame = cv2.putText(frame, lang_goal, org=(lang_textX, image_size[1] - 35),
+                                            fontScale=font_scale, fontFace=font, color=(0, 0, 0),
+                                            thickness=font_thickness, lineType=cv2.LINE_AA)
 
-                    # 在图像上添加文本
-                    frame = cv2.putText(frame, lang_goal, org=(lang_textX, image_size[1] - 35),
-                                        fontScale=font_scale, fontFace=font, color=(0, 0, 0),
-                                        thickness=font_thickness, lineType=cv2.LINE_AA)
-
-                # 将每一帧添加到 frames 列表中
-                frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                frames.append(frame_rgb)
-
-            # 使用 imageio.mimsave 保存视频
-            imageio.mimsave(path, frames, fps=self._fps)
+                    frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    writer.append_data(frame_rgb)
 
         # 清空当前的快照列表
         self._current_snaps = []

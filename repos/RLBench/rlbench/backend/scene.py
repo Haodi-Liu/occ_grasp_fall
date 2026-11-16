@@ -39,6 +39,8 @@ STEPS_BEFORE_EPISODE_START = 10
 DEMO_LAYOUT_TASKS = frozenset((
     'bimanual_edge_phone', 'bimanual_pick_fork',
     'bimanual_pick_plate', 'bimanual_pivot_phone',
+    'bimanual_pick_spoon', 'bimanual_pick_tray',
+    'bimanual_edge_board', 'bimanual_pivot_calculator',
 ))
 
 import logging
@@ -104,6 +106,7 @@ class Scene(object):
 
         self.target_workspace_check = Dummy.create()
         self._step_callback = None
+        self._before_step_callback = None
 
         if self.robot.is_bimanual:
                self._robot_shapes = [self.robot.right_arm.get_objects_in_tree(object_type=ObjectType.SHAPE), 
@@ -618,6 +621,8 @@ class Scene(object):
         return obs
 
     def step(self):
+        if self._before_step_callback is not None:
+            self._before_step_callback()
         self.pyrep.step()
         self.task.step()
         if self._step_callback is not None:
@@ -625,6 +630,9 @@ class Scene(object):
 
     def register_step_callback(self, func):
         self._step_callback = func
+
+    def register_before_step_callback(self, func):
+        self._before_step_callback = func
 
     def execute_waypoints_unimanual(self, do_record) -> bool:
         waypoints = self.task.get_waypoints()

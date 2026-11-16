@@ -3,7 +3,7 @@
 import logging
 
 import numpy as np
-from diffusers.schedulers.scheduling_ddpm import DDPMScheduler
+from diffusers.schedulers.scheduling_ddim import DDIMScheduler
 from omegaconf import DictConfig
 from yarr.replay_buffer.prioritized_replay_buffer import ObservationElement
 from yarr.replay_buffer.replay_buffer import ReplayElement
@@ -50,7 +50,7 @@ def create_agent(cfg: DictConfig):
 
     model_type = str(getattr(cfg.method, "model_type", "unet")).lower()
     obs_encoder = _build_obs_encoder(cfg, shape_meta)
-    noise_scheduler = _build_ddpm_scheduler(cfg)
+    noise_scheduler = _build_ddim_scheduler()
     if model_type == "unet":
         policy = DiffusionUnetImagePolicy(
             shape_meta=shape_meta,
@@ -61,6 +61,7 @@ def create_agent(cfg: DictConfig):
             n_obs_steps=cfg.method.n_obs_steps,
             obs_as_global_cond=cfg.method.obs_as_global_cond,
             num_inference_steps=cfg.method.num_inference_steps,
+            use_clipped_model_output=True,
             diffusion_step_embed_dim=int(
                 getattr(cfg.method, "diffusion_step_embed_dim", 128)
             ),
@@ -116,16 +117,16 @@ def create_agent(cfg: DictConfig):
     )
 
 
-def _build_ddpm_scheduler(cfg: DictConfig):
-    del cfg
-    return DDPMScheduler(
+def _build_ddim_scheduler():
+    return DDIMScheduler(
         num_train_timesteps=100,
         beta_start=0.0001,
         beta_end=0.02,
         beta_schedule="squaredcos_cap_v2",
-        variance_type="fixed_small",
         clip_sample=True,
-        prediction_type="epsilon",
+        set_alpha_to_one=True,
+        steps_offset=0,
+        prediction_type="sample",
     )
 
 
@@ -236,7 +237,7 @@ def fill_multi_task_replay(
     for info in episode_index:
         starts = list(
             replay_utils.iter_logical_starts(
-                length=int(info.length),
+                length=int(info.length) - 1,
                 horizon=horizon,
                 pad_before=pad_before,
                 pad_after=pad_after,

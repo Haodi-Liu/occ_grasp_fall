@@ -153,6 +153,12 @@ class OpenPIPolicyAgent(Agent):
         if self._client is not None and hasattr(self._client, "reset"):
             self._client.reset()
 
+    def prime_gripper_state(self, left_open, right_open):
+        if left_open not in (0.0, 1.0) or right_open not in (0.0, 1.0):
+            raise ValueError("Expected binary handover gripper commands.")
+        self._last_gripper_left = float(left_open)
+        self._last_gripper_right = float(right_open)
+
     def set_aux_eval_cfg(self, cfg):
         del cfg
 

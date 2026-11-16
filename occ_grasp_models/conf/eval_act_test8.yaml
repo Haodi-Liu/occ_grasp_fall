@@ -1,0 +1,42 @@
+# Evaluate the transferred ACT seed0 checkpoint on the eight .test datasets.
+# Model architecture and normalization remain defined by the training artifacts.
+defaults:
+  - eval
+  - override method: ACT_BC_VISION
+  - _self_
+
+rlbench:
+  task_name: multi
+  tasks:
+    - bimanual_pick_plate
+    - bimanual_pick_fork
+    - bimanual_edge_phone
+    - bimanual_pivot_phone
+    - bimanual_pick_tray
+    - bimanual_pick_spoon
+    - bimanual_edge_board
+    - bimanual_pivot_calculator
+  demo_path: /mnt/occ_data/test8
+  cameras: [overhead]
+  camera_resolution: [256, 256]
+  episode_length: 400
+  # Required by YARR's rollout loop; ACT ignores the language fields.
+  include_lang_goal_in_obs: true
+
+framework:
+  logdir: /home/hdliu/arm_test/bimanual_four_task
+  start_seed: 0
+  eval_type: 1325000
+  eval_envs: 1
+  eval_from_eps_number: 0
+  eval_episodes: 30
+  eval_output_dir: ${framework.logdir}/${rlbench.task_name}/${method.name}/seed${framework.start_seed}/eval_test8/${framework.eval_type}
+
+cinematic_recorder:
+  save_path: ${framework.eval_output_dir}
+
+hydra:
+  run:
+    dir: ${framework.eval_output_dir}/hydra/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: false

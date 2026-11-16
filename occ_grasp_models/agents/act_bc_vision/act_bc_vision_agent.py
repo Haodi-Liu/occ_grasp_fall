@@ -1,6 +1,5 @@
 import copy
 import logging
-from functools import lru_cache
 import pickle
 import os
 from typing import List
@@ -46,9 +45,7 @@ class ActBCVisionAgent(Agent):
         self.task_name = task_name if task_name is not None else (
             self.task_names[0] if len(self.task_names) > 0 else None
         )
-        self._task_id_to_name = {
-            idx: name for idx, name in enumerate(self.task_names)
-        }
+        self._global_stats = None
         self.visual_targets = []
 
     def build(self, training: bool, device: torch.device = None):
@@ -58,6 +55,7 @@ class ActBCVisionAgent(Agent):
         self._actor_optimizer = self._actor.configure_optimizers()
 
         self._device = device
+        self._training = training
 
     def reset(self):
         super(ActBCVisionAgent, self).reset()
@@ -78,21 +76,23 @@ class ActBCVisionAgent(Agent):
 
 
 
-    @lru_cache(maxsize=1)
     def train_stats(self):
-        stats_by_task = {}
-        for task_name in self.task_names:
-            stats_by_task[task_name] = compute_qpos_stats(
+        if self._global_stats is None:
+            if not self._training:
+                raise RuntimeError(
+                    "Load an ACT checkpoint with global_stats before inference."
+                )
+            self._global_stats = compute_qpos_stats(
                 data_root=self.train_demo_path,
-                train_tasks=[task_name],
+                train_tasks=self.task_names,
                 out_path=None,
                 device=self._device,
             )
-        return stats_by_task
+        return self._global_stats
 
     def _stats_for_task_id(self, task_id: int):
-        task_name = self._task_id_to_name.get(int(task_id), self.task_name)
-        return self.train_stats()[task_name]
+        # Task IDs remain in replay for sampling; normalization is shared.
+        return self.train_stats()
 
     def _get_task_ids(self, task_source, batch_size: int) -> torch.Tensor:
         if task_source is None:
@@ -121,13 +121,8 @@ class ActBCVisionAgent(Agent):
                                task_ids: torch.Tensor,
                                mean_key: str,
                                std_key: str) -> torch.Tensor:
-        out = torch.empty_like(data)
-        for row_idx, task_id in enumerate(task_ids.detach().cpu().tolist()):
-            stats = self._stats_for_task_id(task_id)
-            out[row_idx] = self.normalize_z(
-                data[row_idx], stats[mean_key], stats[std_key]
-            )
-        return out
+        stats = self.train_stats()
+        return self.normalize_z(data, stats[mean_key], stats[std_key])
 
 
 
@@ -358,11 +353,27 @@ class ActBCVisionAgent(Agent):
         return []
 
     def load_weights(self, savedir: str):
-        self._actor.load_state_dict(
-            torch.load(os.path.join(savedir, 'bc_actor.pt'),
-                       map_location=torch.device('cpu')))
+        checkpoint = torch.load(
+            os.path.join(savedir, 'bc_actor.pt'),
+            map_location='cpu', weights_only=True)
+        if 'global_stats' not in checkpoint:
+            raise ValueError(
+                "This ACT checkpoint has no global_stats. "
+                "Use a checkpoint trained with global normalization."
+            )
+        self._actor.load_state_dict(checkpoint['actor_state_dict'])
+        self._global_stats = {
+            key: value.to(self._device)
+            for key, value in checkpoint['global_stats'].items()
+        }
         print('Loaded weights from %s' % savedir)
 
     def save_weights(self, savedir: str):
-        torch.save(self._actor.state_dict(),
-                   os.path.join(savedir, 'bc_actor.pt'))
+        checkpoint = {
+            'actor_state_dict': self._actor.state_dict(),
+            'global_stats': {
+                key: value.detach().cpu()
+                for key, value in self.train_stats().items()
+            },
+        }
+        torch.save(checkpoint, os.path.join(savedir, 'bc_actor.pt'))
