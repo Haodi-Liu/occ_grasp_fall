@@ -107,12 +107,25 @@ class EdgeOverhangCondition(Condition):
         self.stable_count = 0
 
 
+def _is_tight_phone_grasp(gripper, target_handle: int) -> bool:
+    """检查夹爪是否双侧紧贴夹持手机（允许偏心夹持，但排除隔空吸附或单指卡住留缝）。"""
+    if not any(obj.get_handle() == target_handle for obj in gripper.get_grasped_objects()):
+        return False
+    jp = gripper.get_joint_positions()
+    if len(jp) < 2:
+        return False
+    gap = jp[0] + jp[1]
+    return (-0.002 <= jp[0] <= 0.020
+            and -0.002 <= jp[1] <= 0.020
+            and 0.006 <= gap <= 0.024)
+
+
 class StableGraspCondition(Condition):
     """
     稳定抓取条件：检查目标手机是否被夹爪稳定抓取。
 
     成功条件：
-    1. 目标手机被指定夹爪抓取
+    1. 目标手机被指定夹爪紧贴抓取
     2. 手机速度足够小（稳定）
     """
 
@@ -129,12 +142,8 @@ class StableGraspCondition(Condition):
         self._target_handle = target_object.get_handle()
 
     def condition_met(self):
-        # 检查目标手机是否被抓取
-        grasped_objects = self.gripper.get_grasped_objects()
-        is_grasped = any(
-            obj.get_handle() == self._target_handle
-            for obj in grasped_objects
-        )
+        # 检查目标手机是否被双侧紧贴抓取
+        is_grasped = _is_tight_phone_grasp(self.gripper, self._target_handle)
 
         if not is_grasped:
             self.stable_count = 0
@@ -211,6 +220,24 @@ class LiftedCondition(Condition):
     def condition_met(self):
         pos = self.target_object.get_position()
         return pos[2] >= self.min_height, False
+
+    def reset(self):
+        pass
+
+
+class TightGraspCondition(Condition):
+    """检查任一夹爪是否双侧紧贴持有目标手机。"""
+
+    def __init__(self, robot: BimanualRobot, target_object: Shape):
+        self.robot = robot
+        self._target_handle = target_object.get_handle()
+
+    def condition_met(self):
+        tight = (
+            _is_tight_phone_grasp(self.robot.right_gripper, self._target_handle)
+            or _is_tight_phone_grasp(self.robot.left_gripper, self._target_handle)
+        )
+        return tight, False
 
     def reset(self):
         pass
@@ -690,7 +717,8 @@ class BimanualEdgePhone(BimanualTask):
 
         # 注册最终成功条件
         self.register_success_conditions([
-            LiftedCondition(self.target_object, min_height=1)
+            LiftedCondition(self.target_object, min_height=1),
+            TightGraspCondition(self.robot, self.target_object),
         ])
 
     def _get_active_waypoints(self) -> Dict[str, List[str]]:

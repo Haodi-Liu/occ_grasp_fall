@@ -1,0 +1,11 @@
+Model Information:
+* title:	spork
+* source:	https://sketchfab.com/3d-models/spork-999a8f02c1124b9f9ca4b403bd7dd4a1
+* author:	200580 (https://sketchfab.com/200580)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "spork" (https://sketchfab.com/3d-models/spork-999a8f02c1124b9f9ca4b403bd7dd4a1) by 200580 (https://sketchfab.com/200580) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

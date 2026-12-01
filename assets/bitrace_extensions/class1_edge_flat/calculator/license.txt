@@ -1,0 +1,11 @@
+Model Information:
+* title:	Calculator 3D
+* source:	https://sketchfab.com/3d-models/calculator-3d-75a35d4786f74bcd9218c98e35d47132
+* author:	Aashish_3D (https://sketchfab.com/Aashish_3D)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Calculator 3D" (https://sketchfab.com/3d-models/calculator-3d-75a35d4786f74bcd9218c98e35d47132) by Aashish_3D (https://sketchfab.com/Aashish_3D) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

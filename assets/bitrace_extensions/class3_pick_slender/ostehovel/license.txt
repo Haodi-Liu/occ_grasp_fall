@@ -1,0 +1,11 @@
+Model Information:
+* title:	Ostehøvel
+* source:	https://sketchfab.com/3d-models/ostehvel-13b1bbea3be14431a3f872364a44a8dc
+* author:	Besart Ademi (https://sketchfab.com/besartademi8)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Ostehøvel" (https://sketchfab.com/3d-models/ostehvel-13b1bbea3be14431a3f872364a44a8dc) by Besart Ademi (https://sketchfab.com/besartademi8) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

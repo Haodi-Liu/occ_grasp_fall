@@ -1,0 +1,11 @@
+Model Information:
+* title:	Tools / Box Wrench Tool
+* source:	https://sketchfab.com/3d-models/tools-box-wrench-tool-e64814cd71114a469fca8b6c12567fae
+* author:	ROY (https://sketchfab.com/roy.gearloft.in)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Tools / Box Wrench Tool" (https://sketchfab.com/3d-models/tools-box-wrench-tool-e64814cd71114a469fca8b6c12567fae) by ROY (https://sketchfab.com/roy.gearloft.in) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

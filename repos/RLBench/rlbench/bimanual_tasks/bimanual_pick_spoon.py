@@ -106,6 +106,19 @@ class GraspPointHeightCondition(Condition):
         self.stable_count = 0
 
 
+def _is_tight_spoon_grasp(gripper, target_handle: int) -> bool:
+    """检查夹爪是否双侧紧贴夹持勺柄（允许偏心夹持，但排除隔空吸附或单指卡住留缝）。"""
+    if not any(obj.get_handle() == target_handle for obj in gripper.get_grasped_objects()):
+        return False
+    jp = gripper.get_joint_positions()
+    if len(jp) < 2:
+        return False
+    gap = jp[0] + jp[1]
+    return (-0.002 <= jp[0] <= 0.024
+            and -0.002 <= jp[1] <= 0.024
+            and 0.010 <= gap <= 0.028)
+
+
 class StableGraspCondition(Condition):
     """
     稳定抓取条件：检查目标物体是否被夹爪稳定抓取。
@@ -124,11 +137,7 @@ class StableGraspCondition(Condition):
         self._target_handle = target_object.get_handle()
 
     def condition_met(self):
-        grasped_objects = self.gripper.get_grasped_objects()
-        is_grasped = any(
-            obj.get_handle() == self._target_handle
-            for obj in grasped_objects
-        )
+        is_grasped = _is_tight_spoon_grasp(self.gripper, self._target_handle)
 
         if not is_grasped:
             self.stable_count = 0
@@ -198,6 +207,24 @@ class LiftedCondition(Condition):
     def condition_met(self):
         pos = self.target_object.get_position()
         return pos[2] >= self.min_height, False
+
+    def reset(self):
+        pass
+
+
+class TightGraspCondition(Condition):
+    """检查任一夹爪是否双侧紧贴持有目标勺子。"""
+
+    def __init__(self, robot: BimanualRobot, target_object: Shape):
+        self.robot = robot
+        self._target_handle = target_object.get_handle()
+
+    def condition_met(self):
+        tight = (
+            _is_tight_spoon_grasp(self.robot.right_gripper, self._target_handle)
+            or _is_tight_spoon_grasp(self.robot.left_gripper, self._target_handle)
+        )
+        return tight, False
 
     def reset(self):
         pass
@@ -571,7 +598,8 @@ class BimanualPickSpoon(BimanualTask):
         self.phased_evaluator = None
 
         self.register_success_conditions([
-            LiftedCondition(self.target_object, min_height=LIFT_MIN_HEIGHT)
+            LiftedCondition(self.target_object, min_height=LIFT_MIN_HEIGHT),
+            TightGraspCondition(self.robot, self.target_object),
         ])
 
     def _get_active_waypoints(self) -> Dict[str, List[str]]:
@@ -672,15 +700,16 @@ class BimanualPickSpoon(BimanualTask):
         return ['Pick up the spoon, creating sufficient space for a grasp if direct access is obstructed.']
 
     def post_placement_setup(self) -> None:
+        """在场景随机放置后选择方案并设置评估器"""
 
-        # ===== [强制测试] 使用 right_grasper 方案 =====
-        # 恢复自动选择：注释掉下面4行，取消注释自动选择部分
+        # ===== [强制测试，可选] 使用 right_grasper 方案 =====
+        # 启用时取消下面4行注释，并注释下方自动选择部分。
         self.active_waypoint_mode = 'right_grasper'
         self.current_role_assignment = {'grasper': 'right', 'pusher': 'left'}
         self._setup_waypoint_mapping()
         logging.info(f"[FORCE TEST] Using right_grasper scheme")
 
-        """在场景随机放置后选择方案并设置评估器"""
+        # ===== 自动选择方案（默认启用） =====
         # self.active_waypoint_mode, role_assignment = self.role_selector.select_scheme(
         #     self.waypoint_sets,
         #     critical_pusher_indices=[0]  # 检查第一个 pusher 路径点
@@ -691,12 +720,11 @@ class BimanualPickSpoon(BimanualTask):
         #     logging.info(f"Scheme selected: {self.active_waypoint_mode}, "
         #                 f"roles: {self.current_role_assignment}")
 
-        # ===== [临时] 仅收集 right_grasper 方案，否则跳过 =====
-        # 恢复正常收集：注释掉下面2行
+        # ===== [可选] 仅收集 left_grasper 方案，否则跳过 =====
         from rlbench.backend.exceptions import DemoError
         if self.active_waypoint_mode != 'right_grasper':
             raise DemoError(f"Skipping: scheme={self.active_waypoint_mode}, want right_grasper", self)
-        
+
         self._setup_phased_evaluator()
         if self.phased_evaluator:
             self.phased_evaluator.reset()

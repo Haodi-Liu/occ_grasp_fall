@@ -1,0 +1,7 @@
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Dataset: Google Scanned Objects (GSO) via kevinzakka/mujoco_scanned_objects
+Model: HP_1800_Tablet_8GB_7
+Source URL: https://github.com/kevinzakka/mujoco_scanned_objects/tree/main/models/HP_1800_Tablet_8GB_7
+Original Dataset License: CC BY 4.0 (Google Research, Scanned Objects)
+License URL: https://creativecommons.org/licenses/by/4.0/

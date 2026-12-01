@@ -1,0 +1,11 @@
+Model Information:
+* title:	Ball-end pry bar
+* source:	https://sketchfab.com/3d-models/ball-end-pry-bar-813e9ee603de44ddb285569cf2186e84
+* author:	jeanclaudedr (https://sketchfab.com/jeanclaudedr)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Ball-end pry bar" (https://sketchfab.com/3d-models/ball-end-pry-bar-813e9ee603de44ddb285569cf2186e84) by jeanclaudedr (https://sketchfab.com/jeanclaudedr) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

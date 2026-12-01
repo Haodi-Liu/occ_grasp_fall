@@ -41,6 +41,14 @@ DEMO_LAYOUT_TASKS = frozenset((
     'bimanual_pick_plate', 'bimanual_pivot_phone',
     'bimanual_pick_spoon', 'bimanual_pick_tray',
     'bimanual_edge_board', 'bimanual_pivot_calculator',
+    'bimanual_edge_calculator', 'bimanual_edge_book',
+    'bimanual_edge_keyboard', 'bimanual_edge_tablet',
+    'bimanual_pivot_book', 'bimanual_pivot_keyboard',
+    'bimanual_pivot_board', 'bimanual_pivot_tablet',
+    'bimanual_pick_pie_tin', 'bimanual_pick_baking_tray',
+    'bimanual_pick_wooden_tray', 'bimanual_pick_oval_dish',
+    'bimanual_pick_spork', 'bimanual_pick_pry_bar',
+    'bimanual_pick_box_wrench', 'bimanual_pick_ostehovel',
 ))
 
 import logging

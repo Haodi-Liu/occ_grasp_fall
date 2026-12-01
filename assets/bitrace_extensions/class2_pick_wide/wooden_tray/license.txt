@@ -1,0 +1,11 @@
+Model Information:
+* title:	Wooden_Tray
+* source:	https://sketchfab.com/3d-models/wooden-tray-5f00c9981f6a4de99f91b0a34bf88fcb
+* author:	National Heritage Administration (https://sketchfab.com/NHA_Asset)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Wooden_Tray" (https://sketchfab.com/3d-models/wooden-tray-5f00c9981f6a4de99f91b0a34bf88fcb) by National Heritage Administration (https://sketchfab.com/NHA_Asset) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

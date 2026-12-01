@@ -102,6 +102,19 @@ class GraspPointHeightCondition(Condition):
         self.stable_count = 0
 
 
+def _is_tight_tray_grasp(gripper, target_handle: int) -> bool:
+    """检查夹爪是否双侧紧贴夹持托盘边缘（允许偏心夹持，但排除隔空吸附或单指卡住留缝）。"""
+    if not any(obj.get_handle() == target_handle for obj in gripper.get_grasped_objects()):
+        return False
+    jp = gripper.get_joint_positions()
+    if len(jp) < 2:
+        return False
+    gap = jp[0] + jp[1]
+    return (-0.002 <= jp[0] <= 0.013
+            and -0.002 <= jp[1] <= 0.013
+            and 0.003 <= gap <= 0.016)
+
+
 class StableGraspCondition(Condition):
     """
     稳定抓取条件：检查目标物体是否被夹爪稳定抓取。
@@ -120,11 +133,7 @@ class StableGraspCondition(Condition):
         self._target_handle = target_object.get_handle()
 
     def condition_met(self):
-        grasped_objects = self.gripper.get_grasped_objects()
-        is_grasped = any(
-            obj.get_handle() == self._target_handle
-            for obj in grasped_objects
-        )
+        is_grasped = _is_tight_tray_grasp(self.gripper, self._target_handle)
 
         if not is_grasped:
             self.stable_count = 0
@@ -194,6 +203,24 @@ class LiftedCondition(Condition):
     def condition_met(self):
         pos = self.target_object.get_position()
         return pos[2] >= self.min_height, False
+
+    def reset(self):
+        pass
+
+
+class TightGraspCondition(Condition):
+    """检查任一夹爪是否双侧紧贴持有目标托盘。"""
+
+    def __init__(self, robot: BimanualRobot, target_object: Shape):
+        self.robot = robot
+        self._target_handle = target_object.get_handle()
+
+    def condition_met(self):
+        tight = (
+            _is_tight_tray_grasp(self.robot.right_gripper, self._target_handle)
+            or _is_tight_tray_grasp(self.robot.left_gripper, self._target_handle)
+        )
+        return tight, False
 
     def reset(self):
         pass
@@ -567,7 +594,8 @@ class BimanualPickTray(BimanualTask):
         self.phased_evaluator = None
 
         self.register_success_conditions([
-            LiftedCondition(self.target_object, min_height=LIFT_MIN_HEIGHT)
+            LiftedCondition(self.target_object, min_height=LIFT_MIN_HEIGHT),
+            TightGraspCondition(self.robot, self.target_object),
         ])
 
     def _get_active_waypoints(self) -> Dict[str, List[str]]:

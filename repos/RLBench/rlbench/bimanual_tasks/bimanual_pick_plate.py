@@ -88,6 +88,14 @@ class GraspPointHeightCondition(Condition):
         self.stable_count = 0
 
 
+def _is_tight_plate_grasp(gripper, target_handle: int) -> bool:
+    """检查夹爪是否持有盘子且双指闭合在盘缘厚度范围内（排除未抓持撞飞或单指大缝卡滞）。"""
+    if not any(obj.get_handle() == target_handle for obj in gripper.get_grasped_objects()):
+        return False
+    jp = gripper.get_joint_positions()
+    return len(jp) >= 2 and all(-0.002 <= pos <= 0.006 for pos in jp[:2])
+
+
 class StableGraspCondition(Condition):
     """
     稳定抓取条件：检查目标物体是否被夹爪稳定抓取。
@@ -106,11 +114,7 @@ class StableGraspCondition(Condition):
         self._target_handle = target_object.get_handle()
 
     def condition_met(self):
-        grasped_objects = self.gripper.get_grasped_objects()
-        is_grasped = any(
-            obj.get_handle() == self._target_handle
-            for obj in grasped_objects
-        )
+        is_grasped = _is_tight_plate_grasp(self.gripper, self._target_handle)
 
         if not is_grasped:
             self.stable_count = 0
@@ -179,6 +183,24 @@ class LiftedCondition(Condition):
     def condition_met(self):
         pos = self.target_object.get_position()
         return pos[2] >= self.min_height, False
+
+    def reset(self):
+        pass
+
+
+class TightGraspCondition(Condition):
+    """检查任一夹爪是否持有目标盘子且双指闭合在盘缘厚度范围内。"""
+
+    def __init__(self, robot: BimanualRobot, target_object: Shape):
+        self.robot = robot
+        self._target_handle = target_object.get_handle()
+
+    def condition_met(self):
+        tight = (
+            _is_tight_plate_grasp(self.robot.right_gripper, self._target_handle)
+            or _is_tight_plate_grasp(self.robot.left_gripper, self._target_handle)
+        )
+        return tight, False
 
     def reset(self):
         pass
@@ -552,7 +574,8 @@ class BimanualPickPlate(BimanualTask):
         self.phased_evaluator = None
 
         self.register_success_conditions([
-            LiftedCondition(self.target_object, min_height=0.85)
+            LiftedCondition(self.target_object, min_height=0.85),
+            TightGraspCondition(self.robot, self.target_object),
         ])
 
     def _get_active_waypoints(self) -> Dict[str, List[str]]:
