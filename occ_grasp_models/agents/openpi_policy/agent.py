@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 # decode actions unless the layout matches, so a future change to the openpi
 # side's left/right convention can't silently swap the arms at evaluation time.
 EXPECTED_ACTION_LAYOUT = "rlbench_bimanual_left_first_joint16"
+_JOINT_IDXS = np.r_[0:7, 8:15].astype(np.intp)
 
 # Hysteresis thresholds applied to the continuous gripper values returned by
 # the openpi server. The model is trained to regress 0/1 but flow-matching
@@ -98,12 +99,30 @@ class OpenPIPolicyAgent(Agent):
         replan_steps=1,
         oracle_phase_enabled=False,
         oracle_phase_task=None,
+        overlap_blend_steps=0,
+        max_joint_step_rad=None,
+        gripper_cooldown_steps=0,
+        gripper_release_confirm_steps=1,
     ):
         self._host = host
         self._port = int(port)
         self._replan_steps = int(replan_steps)
         if self._replan_steps < 1:
             raise ValueError("replan_steps must be >= 1, got %r." % replan_steps)
+
+        for name, value, minimum in (
+            ("overlap_blend_steps", overlap_blend_steps, 0),
+            ("gripper_cooldown_steps", gripper_cooldown_steps, 0),
+            ("gripper_release_confirm_steps", gripper_release_confirm_steps, 1),
+        ):
+            if not isinstance(value, (int, np.integer)) or isinstance(value, bool) or value < minimum:
+                raise ValueError("%s must be an integer >= %d." % (name, minimum))
+        if max_joint_step_rad is not None and (not np.isfinite(max_joint_step_rad) or max_joint_step_rad <= 0):
+            raise ValueError("max_joint_step_rad must be finite and positive, or None.")
+        self._overlap_blend_steps = overlap_blend_steps
+        self._max_joint_step_rad = max_joint_step_rad
+        self._gripper_cooldown_steps = gripper_cooldown_steps
+        self._gripper_release_confirm_steps = gripper_release_confirm_steps
 
         self._oracle_phase_enabled = bool(oracle_phase_enabled)
         if self._oracle_phase_enabled and (
@@ -120,11 +139,7 @@ class OpenPIPolicyAgent(Agent):
         self._oracle_subtask_texts = None
         self._oracle_action_horizon = None
         self._previous_anchor_change_count = None
-        # Last commanded gripper state per arm; used for the hysteresis decision
-        # in `_binarize_gripper`. Defaults to "open" (1.0) which matches the
-        # RLBench reset pose.
-        self._last_gripper_left = 1.0
-        self._last_gripper_right = 1.0
+        self.prime_gripper_state(1.0, 1.0)
 
     def build(self, training, device=None):
         del device
@@ -148,8 +163,7 @@ class OpenPIPolicyAgent(Agent):
         self._previous_anchor_change_count = None
         # Re-prime the hysteresis state at episode start so the first decision
         # doesn't depend on whatever the previous episode ended with.
-        self._last_gripper_left = 1.0
-        self._last_gripper_right = 1.0
+        self.prime_gripper_state(1.0, 1.0)
         if self._client is not None and hasattr(self._client, "reset"):
             self._client.reset()
 
@@ -158,6 +172,8 @@ class OpenPIPolicyAgent(Agent):
             raise ValueError("Expected binary handover gripper commands.")
         self._last_gripper_left = float(left_open)
         self._last_gripper_right = float(right_open)
+        self._left_guard_counts = (0, 0)
+        self._right_guard_counts = (0, 0)
 
     def set_aux_eval_cfg(self, cfg):
         del cfg
@@ -342,6 +358,15 @@ class OpenPIPolicyAgent(Agent):
                     % (tuple(action_cache.shape),)
                 )
 
+            if self._overlap_blend_steps and self._action_cache is not None:
+                tail = self._action_cache[self._action_cache_idx:]
+                count = min(self._overlap_blend_steps, len(tail), len(action_cache))
+                if count:
+                    weights = np.arange(1, count + 1, dtype=np.float32)[:, None] / (count + 1)
+                    action_cache = action_cache.copy()  # WebSocket responses can be read-only.
+                    action_cache[:count, _JOINT_IDXS] = (
+                        (1 - weights) * tail[:count, _JOINT_IDXS] + weights * action_cache[:count, _JOINT_IDXS]
+                    )
             self._action_cache = action_cache
             self._action_cache_idx = 0
 
@@ -351,6 +376,18 @@ class OpenPIPolicyAgent(Agent):
         if not np.isfinite(openpi_action).all():
             raise ValueError("openpi server returned non-finite action values: %r" % openpi_action)
 
+        if self._max_joint_step_rad is not None:
+            current_joints = np.concatenate([
+                _extract_joint_positions(observation[key], key)
+                for key in ("left_joint_positions", "right_joint_positions")
+            ])
+            if not np.isfinite(current_joints).all():
+                raise ValueError("Cannot limit joint steps with non-finite observed joint positions.")
+            openpi_action[_JOINT_IDXS] = np.clip(
+                openpi_action[_JOINT_IDXS],
+                current_joints - self._max_joint_step_rad,
+                current_joints + self._max_joint_step_rad,
+            )
         occ_action = self._openpi_joint16_to_occ_joint16(openpi_action)
         info = {"pred_info": selector_decision} if selector_decision is not None else None
         self._episode_step += 1
@@ -358,14 +395,18 @@ class OpenPIPolicyAgent(Agent):
 
     def _openpi_joint16_to_occ_joint16(self, action16: np.ndarray) -> np.ndarray:
         """Wrap the layout swap with stateful, per-arm hysteresis on the grippers."""
-        left_gripper = _binarize_with_hysteresis(float(action16[7]), self._last_gripper_left)
-        right_gripper = _binarize_with_hysteresis(float(action16[15]), self._last_gripper_right)
-        self._last_gripper_left = left_gripper
-        self._last_gripper_right = right_gripper
+        self._last_gripper_left, self._left_guard_counts = _step_gripper_guard(
+            float(action16[7]), self._last_gripper_left, self._left_guard_counts,
+            self._gripper_cooldown_steps, self._gripper_release_confirm_steps,
+        )
+        self._last_gripper_right, self._right_guard_counts = _step_gripper_guard(
+            float(action16[15]), self._last_gripper_right, self._right_guard_counts,
+            self._gripper_cooldown_steps, self._gripper_release_confirm_steps,
+        )
         return _openpi_joint16_to_occ_joint16(
             action16,
-            left_gripper=left_gripper,
-            right_gripper=right_gripper,
+            left_gripper=self._last_gripper_left,
+            right_gripper=self._last_gripper_right,
         )
 
     def update(self, step, replay_sample):
@@ -598,6 +639,19 @@ def _binarize_with_hysteresis(value: float, last_command: float) -> float:
         return 0.0 if v <= _GRIPPER_CLOSE_THRESHOLD else 1.0
     # Currently commanding "closed"; flip to open only when clearly high.
     return 1.0 if v >= _GRIPPER_OPEN_THRESHOLD else 0.0
+
+
+def _step_gripper_guard(value, last_command, counts, cooldown_steps, release_confirm_steps):
+    """Advance one arm by one emitted action. Counters persist across replans."""
+    cooldown, release_count = counts
+    if cooldown:
+        return last_command, (cooldown - 1, 0)
+    command = _binarize_with_hysteresis(value, last_command)
+    if command == last_command:
+        return last_command, (0, 0)
+    if command == 1.0 and release_count + 1 < release_confirm_steps:
+        return last_command, (0, release_count + 1)
+    return command, (cooldown_steps, 0)
 
 
 def _openpi_joint16_to_occ_joint16(

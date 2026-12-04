@@ -54,10 +54,19 @@ def create_agent(cfg: DictConfig):
         if oracle_task not in _ORACLE_TASKS:
             raise ValueError("unsupported oracle task: %s" % oracle_task)
 
+    deploy_options = {}
+    if getattr(cfg.method, "deploy_strategy_enabled", False):
+        deploy_options = dict(
+            overlap_blend_steps=cfg.method.overlap_blend_steps,
+            max_joint_step_rad=cfg.method.max_joint_step_rad,
+            gripper_cooldown_steps=cfg.method.gripper_cooldown_steps,
+            gripper_release_confirm_steps=cfg.method.gripper_release_confirm_steps,
+        )
     return OpenPIPolicyAgent(
         host=str(cfg.method.openpi_host),
         port=int(cfg.method.openpi_port),
         replan_steps=int(cfg.method.replan_steps),
         oracle_phase_enabled=oracle_enabled,
         oracle_phase_task=oracle_task,
+        **deploy_options,
     )

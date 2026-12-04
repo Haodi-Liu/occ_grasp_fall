@@ -1,9 +1,12 @@
 import copy
+from pathlib import Path
 import unittest
 
 import numpy as np
+from omegaconf import OmegaConf
 
 from agents.openpi_policy import agent as openpi_agent
+from agents.openpi_policy import launch_utils
 
 
 _TASK = "bimanual_pick_plate"
@@ -251,6 +254,129 @@ class OracleMetadataTest(unittest.TestCase):
         agent._client = _FakeClient(np.zeros((7, 16), dtype=np.float32))
         with self.assertRaisesRegex(ValueError, "metadata H"):
             agent.act(0, _observation(), deterministic=True)
+
+
+class DeploymentStrategyTest(unittest.TestCase):
+    def test_factory_gates_yaml_and_preserves_legacy_outputs(self):
+        conf = Path(__file__).resolve().parents[2] / "conf"
+        cfg = OmegaConf.load(conf / "eval_openpi.yaml")
+        cfg.method = OmegaConf.load(conf / "method/OPENPI_POLICY.yaml")
+        cfg.method.replan_steps = 2
+        self.assertFalse(cfg.method.deploy_strategy_enabled)
+        default = launch_utils.create_agent(cfg)
+        cfg.method.deploy_strategy_enabled = True
+        enabled = launch_utils.create_agent(cfg)
+        self.assertEqual((enabled._overlap_blend_steps, enabled._max_joint_step_rad,
+                          enabled._gripper_cooldown_steps, enabled._gripper_release_confirm_steps), (8, .08, 20, 2))
+        cfg.method.max_joint_step_rad = None
+        self.assertIsNone(launch_utils.create_agent(cfg)._max_joint_step_rad)
+        for key in ("deploy_strategy_enabled", "overlap_blend_steps", "max_joint_step_rad",
+                    "gripper_cooldown_steps", "gripper_release_confirm_steps"):
+            del cfg.method[key]
+        legacy = launch_utils.create_agent(cfg)
+        # A fixed stream of server chunks reproduces the original right-first layout and 0.4/0.6 hysteresis.
+        chunks = np.arange(2 * 4 * 16, dtype=np.float32).reshape(2, 4, 16)
+        chunks[0, :2, 7] = [.3, .5]
+        chunks[0, :2, 15] = [.5, .3]
+        chunks[1, :2, 7] = [.7, .5]
+        chunks[1, :2, 15] = [.5, .7]
+        chunks.setflags(write=False)
+        for agent in (default, legacy):
+            agent._client = _FakeClient(chunks[0])
+            for t, (left, right) in enumerate(((0, 1), (0, 0), (1, 0), (1, 1))):
+                agent._client.actions = chunks[t // 2]
+                row = chunks[t // 2, t % 2]
+                expected = np.r_[row[8:15], right, row[:7], left]
+                np.testing.assert_array_equal(agent.act(t, _observation(), True).action, expected)
+
+    def test_overlap_uses_aligned_tail_and_only_blends_joints(self):
+        old = np.repeat(np.array([[0], [1], [3], [6]], dtype=np.float32), 16, axis=1)
+        new = np.full((3, 16), 12, dtype=np.float32)
+        old[:, [7, 15]] = [1, 0]
+        new[:, [7, 15]] = [0, 1]
+        new.setflags(write=False)
+        for k, expected in ((2, [(3 * 2 + 12) / 3, (6 + 12 * 2) / 3]), (4, [12, 12])):
+            with self.subTest(k=k):
+                agent = openpi_agent.OpenPIPolicyAgent(replan_steps=k, overlap_blend_steps=8)
+                agent._client = _FakeClient(old)
+                for step in range(k):
+                    self.assertEqual(agent.act(step, _observation(), True).action[0], old[step, 8])
+                agent._client.actions = new
+                for target in expected:
+                    row = agent.act(0, _observation(), True).action
+                    np.testing.assert_allclose(np.r_[row[:7], row[8:15]], target)
+                    np.testing.assert_array_equal(row[[7, 15]], [1, 0])
+                agent.reset()
+                self.assertEqual(agent.act(0, _observation(), True).action[0], 12)
+        np.testing.assert_array_equal(new[:, 0], 12)
+
+    def test_clamp_uses_current_observation_on_cached_steps_and_preserves_grippers(self):
+        agent = openpi_agent.OpenPIPolicyAgent(replan_steps=2, max_joint_step_rad=.08)
+        targets = np.arange(14, dtype=np.float32)
+        row = np.r_[targets[:7], .3, targets[7:], .8].astype(np.float32)
+        agent._client = _FakeClient(np.stack([row, row]))
+        obs = _observation()
+        for step, offsets in enumerate((np.linspace(-.3, .3, 14), np.linspace(.2, -.2, 14))):
+            current = targets + offsets.astype(np.float32)
+            obs.update(left_joint_positions=current[:7], right_joint_positions=current[7:])
+            expected = np.clip(targets, current - .08, current + .08)
+            np.testing.assert_array_equal(
+                agent.act(step, obs, True).action, np.r_[expected[7:], 1., expected[:7], 0.],
+            )
+        np.testing.assert_array_equal(agent._action_cache, np.stack([row, row]))
+        agent.reset()
+        obs["right_joint_positions"][0] = np.nan
+        with self.assertRaisesRegex(ValueError, "non-finite observed"):
+            agent.act(0, obs, True)
+        agent.reset()
+        agent._client.actions[0, 2] = np.inf
+        with self.assertRaisesRegex(ValueError, "non-finite action"):
+            agent.act(0, _observation(), True)
+
+    def test_gripper_guard_cooldown_confirmation_replanning_and_handover(self):
+        agent = openpi_agent.OpenPIPolicyAgent(
+            replan_steps=2, gripper_cooldown_steps=20, gripper_release_confirm_steps=2,
+        )
+        agent._client = _FakeClient(None)
+        obs = _observation()
+        commands = [(0, 1)] + [(1, 0)] * 20 + [(1, 1), (.5, 1), (1, 1), (1, 0), (1, 0), (1, 1)]
+
+        def step(t):
+            if t % 2 == 0:
+                pair = commands[t:t + 2]
+                chunk = np.zeros((len(pair), 16), dtype=np.float32)
+                chunk[:, [7, 15]] = pair
+                agent._client.actions = chunk
+            return tuple(agent.act(t, obs, True).action[[15, 7]])
+
+        self.assertEqual(step(0), (0, 1))
+        for t in range(1, 21):
+            self.assertEqual(step(t), (0, 0))
+        self.assertEqual(step(21), (0, 0))  # Earliest eligible left release sample.
+        self.assertEqual(step(22), (0, 0))  # Interrupt left; right is now eligible.
+        self.assertEqual(step(23), (0, 1))
+        self.assertEqual(step(24), (1, 1))  # Left confirmation spans two chunks.
+        agent.prime_gripper_state(0, 1)
+        self.assertEqual(step(25), (0, 0))  # Right closes immediately after priming.
+        agent.prime_gripper_state(0, 1)
+        self.assertEqual(step(26), (0, 1))  # Pending left confirmation was cleared.
+        agent.reset()
+        commands = [(0, 0), (1, 1), (1, 1)] + [(0, 0)] * 21
+        self.assertEqual(step(0), (0, 0))
+        # With closed handover and a confirmed opening, the 21st following step may close again.
+        agent.prime_gripper_state(0, 0)
+        self.assertEqual(step(1), (0, 0))
+        self.assertEqual(step(2), (1, 1))
+        for t in range(3, 23):
+            self.assertEqual(step(t), (1, 1))
+        self.assertEqual(step(23), (0, 0))
+
+    def test_deployment_parameter_ranges(self):
+        for options in (dict(overlap_blend_steps=-1), dict(gripper_cooldown_steps=-1),
+                        dict(gripper_release_confirm_steps=0), dict(max_joint_step_rad=0),
+                        dict(max_joint_step_rad=np.nan)):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                openpi_agent.OpenPIPolicyAgent(**options)
 
 
 if __name__ == "__main__":
